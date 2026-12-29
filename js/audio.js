@@ -1,6 +1,8 @@
 (() => {
   'use strict';
 
+  const MC = (window.MagneticClimber = window.MagneticClimber || {});
+
   /**
    * Procedural Web Audio sound engine for Magnetic Climber.
    * Requires zero external audio files.
@@ -8,7 +10,7 @@
   class SoundEngine {
     constructor(muted = false) {
       this.ctx = null;
-      this.muted = muted;
+      this.muted = Boolean(muted);
     }
 
     unlock() {
@@ -106,5 +108,5 @@
     }
   }
 
-  window.MC_SoundEngine = SoundEngine;
+  MC.SoundEngine = SoundEngine;
 })();
