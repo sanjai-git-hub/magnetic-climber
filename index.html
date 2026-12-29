@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Magnetic Climber</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <main id="game-shell">
+    <canvas id="game-canvas" aria-label="Magnetic Climber game canvas"></canvas>
+
+    <!-- Top HUD -->
+    <header id="hud" class="hud hidden" aria-live="polite">
+      <div class="hud-group hud-left">
+        <div class="stat-pill">
+          <span class="stat-label">ALT</span>
+          <span id="hud-altitude" class="stat-value">0<small>m</small></span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">SCORE</span>
+          <span id="hud-score" class="stat-value">0</span>
+        </div>
+        <div id="hud-combo" class="combo-pill hidden">x1</div>
+      </div>
+
+      <div class="hud-group hud-center">
+        <div id="polarity-pill" class="polarity-pill polarity-north">
+          <span class="polarity-dot"></span>
+          <span id="polarity-text">NORTH</span>
+        </div>
+        <div id="zone-badge" class="zone-badge">FOUNDRY BAY</div>
+      </div>
+
+      <div class="hud-group hud-right">
+        <div class="stat-pill stat-best">
+          <span class="stat-label">BEST</span>
+          <span id="hud-best" class="stat-value">0<small>m</small></span>
+        </div>
+        <button id="btn-mute" class="icon-btn" type="button" title="Toggle sound (M)" aria-label="Toggle sound">
+          <svg id="icon-sound-on" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+          </svg>
+          <svg id="icon-sound-off" class="hidden" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <line x1="23" y1="9" x2="17" y2="15"></line>
+            <line x1="17" y1="9" x2="23" y2="15"></line>
+          </svg>
+        </button>
+        <button id="btn-pause" class="icon-btn" type="button" title="Pause (P / Esc)" aria-label="Pause game">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+            <rect x="6" y="4" width="4" height="16" rx="1"></rect>
+            <rect x="14" y="4" width="4" height="16" rx="1"></rect>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Active Controls Hint -->
+    <div id="hint-bar" class="hint-bar hidden">
+      <span><kbd>A</kbd><kbd>D</kbd> Move</span>
+      <span><kbd>Space</kbd> Jump</span>
+      <span><kbd>Shift</kbd> / <kbd>E</kbd> / <kbd>Click</kbd> Flip Polarity</span>
+    </div>
+
+    <!-- Title Screen on Dark Background -->
+    <section id="overlay-title" class="overlay overlay-title-screen">
+      <div class="overlay-card title-card">
+        <div class="magnet-emblem" aria-hidden="true">
+          <span class="pole pole-n">N</span>
+          <span class="emblem-arc"></span>
+          <span class="pole pole-s">S</span>
+        </div>
+        <h1 class="game-title">MAGNETIC<br /><span>CLIMBER</span></h1>
+        <p class="game-tagline">Opposite poles cling. Matching poles launch you skyward.</p>
+
+        <div class="title-legend">
+          <div class="legend-chip legend-attract">
+            <span class="chip-pair"><i>N</i><span>↔</span><em>S</em></span>
+            <span>Attract &amp; Cling</span>
+          </div>
+          <div class="legend-chip legend-repulse">
+            <span class="chip-pair"><i>N</i><span>↔</span><i>N</i></span>
+            <span>Repulse Launch</span>
+          </div>
+        </div>
+
+        <button id="btn-play" class="btn-primary" type="button">CLIMB</button>
+
+        <div class="title-best-row">
+          <span>Best Altitude: <strong id="title-best-alt">0m</strong></span>
+          <span class="sep">•</span>
+          <span>Best Score: <strong id="title-best-score">0</strong></span>
+        </div>
+
+        <div class="controls-mini">
+          <span><kbd>A/D</kbd> or <kbd>←/→</kbd> Move</span>
+          <span><kbd>Space</kbd> / <kbd>W</kbd> Jump</span>
+          <span><kbd>Shift</kbd> / <kbd>E</kbd> / <kbd>J</kbd> Flip</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Pause Overlay -->
+    <section id="overlay-pause" class="overlay hidden">
+      <div class="overlay-card compact-card">
+        <h2 class="overlay-title-sm">PAUSED</h2>
+        <p class="overlay-sub">Polarity locked. Ready when you are.</p>
+        <div class="btn-stack">
+          <button id="btn-resume" class="btn-primary" type="button">RESUME</button>
+          <button id="btn-restart-pause" class="btn-secondary" type="button">RESTART</button>
+        </div>
+        <div class="controls-mini compact">
+          <span><kbd>P</kbd> / <kbd>Esc</kbd> Resume</span>
+          <span><kbd>M</kbd> Sound</span>
+          <span><kbd>R</kbd> Restart</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Game Over Overlay -->
+    <section id="overlay-gameover" class="overlay hidden">
+      <div class="overlay-card compact-card">
+        <div id="new-record-badge" class="record-badge hidden">NEW BEST!</div>
+        <h2 class="overlay-title-sm gameover-heading">POWER LOST</h2>
+        <p id="gameover-reason" class="overlay-sub">Swallowed by the demagnetizer tide</p>
+
+        <div class="stats-grid">
+          <div class="stats-box">
+            <span class="stats-box-label">ALTITUDE</span>
+            <span id="go-altitude" class="stats-box-value">0m</span>
+          </div>
+          <div class="stats-box">
+            <span class="stats-box-label">SCORE</span>
+            <span id="go-score" class="stats-box-value">0</span>
+          </div>
+          <div class="stats-box">
+            <span class="stats-box-label">BEST ALT</span>
+            <span id="go-best-alt" class="stats-box-value accent-gold">0m</span>
+          </div>
+          <div class="stats-box">
+            <span class="stats-box-label">MAX COMBO</span>
+            <span id="go-max-combo" class="stats-box-value accent-cyan">x1</span>
+          </div>
+        </div>
+
+        <div class="btn-stack">
+          <button id="btn-retry" class="btn-primary" type="button">CLIMB AGAIN</button>
+          <button id="btn-menu" class="btn-secondary" type="button">TITLE</button>
+        </div>
+        <div class="controls-mini compact">
+          <span>Press <kbd>Space</kbd> or <kbd>R</kbd> to climb again</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Mobile / Touch Controls -->
+    <div id="touch-controls" class="touch-controls hidden" aria-label="Touch controls">
+      <div class="touch-dpad">
+        <button id="touch-left" class="touch-btn" type="button" aria-label="Move left">◀</button>
+        <button id="touch-right" class="touch-btn" type="button" aria-label="Move right">▶</button>
+      </div>
+      <div class="touch-actions">
+        <button id="touch-flip" class="touch-btn touch-flip" type="button" aria-label="Flip polarity">N/S</button>
+        <button id="touch-jump" class="touch-btn touch-jump" type="button" aria-label="Jump">▲</button>
+      </div>
+    </div>
+  </main>
+
+  <script src="js/audio.js"></script>
+  <script src="js/world.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>
