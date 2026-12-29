@@ -13,6 +13,7 @@
       PIXELS_PER_METER: 26,
       FIXED_DT: 1 / 60,
       MAX_FRAME_DT: 0.05,
+      MAX_SUBSTEPS: 5,
       WALL_THICKNESS: 28,
       GEN_AHEAD_PX: 1100,
       PRUNE_BELOW_CAM_PX: 1150,

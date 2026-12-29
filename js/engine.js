@@ -38,9 +38,13 @@
       this.save = loadSave(S_CFG.KEY);
       this.sfx.setMuted(this.save.muted);
 
+      this.running = false;
       this.rafId = null;
+      this.frameCount = 0;
+      this.lastDelta = 0;
       this.state = this._createEmptyState();
       this._tick = this._loop.bind(this);
+      this._onVisibilityChange = this._handleVisibilityChange.bind(this);
     }
 
     _createEmptyState() {
@@ -128,14 +132,31 @@
     }
 
     boot() {
+      // Ensure only one requestAnimationFrame loop can ever be active
+      if (this.running || this.rafId !== null) return;
+      this.running = true;
       this.resetWorld('title');
+      if (typeof document !== 'undefined' && document.addEventListener) {
+        document.addEventListener('visibilitychange', this._onVisibilityChange);
+      }
       this.rafId = requestAnimationFrame(this._tick);
     }
 
     stop() {
+      this.running = false;
       if (this.rafId !== null) {
         cancelAnimationFrame(this.rafId);
         this.rafId = null;
+      }
+      if (typeof document !== 'undefined' && document.removeEventListener) {
+        document.removeEventListener('visibilitychange', this._onVisibilityChange);
+      }
+    }
+
+    _handleVisibilityChange() {
+      if (typeof document !== 'undefined' && !document.hidden) {
+        this.state.lastFrame = 0;
+        this.state.accumulator = 0;
       }
     }
 
@@ -148,6 +169,9 @@
       const vp = this.renderer.getViewport();
       return {
         mode: s.mode,
+        running: this.running,
+        frameCount: this.frameCount,
+        lastDelta: Number(this.lastDelta.toFixed(4)),
         altitude: s.altitude,
         score: s.score,
         combo: s.combo,
@@ -196,7 +220,8 @@
         this._notifyOverlays();
       } else if (s.mode === 'paused') {
         s.mode = 'playing';
-        s.lastFrame = performance.now();
+        s.lastFrame = 0;
+        s.accumulator = 0;
         this._notifyOverlays();
       }
     }
@@ -637,8 +662,9 @@
             p.vx += nx * force * dt;
             p.vy += ny * force * dt;
             if (dist < 44) {
-              p.vx *= 0.96;
-              p.vy *= 0.94;
+              const dampScale = dt * 60;
+              p.vx *= Math.pow(0.96, dampScale);
+              p.vy *= Math.pow(0.94, dampScale);
             }
           }
         }
@@ -1028,7 +1054,7 @@
           continue;
         }
         ft.y += ft.vy * dt;
-        ft.vy *= 0.96;
+        ft.vy *= Math.pow(0.96, dt * 60);
       }
 
       const p = s.player;
@@ -1082,8 +1108,8 @@
         this._spawnSparks(cx, cy, COLORS[p.polarity], 7, 50, 150);
       }
 
-      p.squashX = lerp(p.squashX, 1, dt * 8);
-      p.squashY = lerp(p.squashY, 1, dt * 8);
+      p.squashX = lerp(p.squashX, 1, 1 - Math.exp(-8 * dt));
+      p.squashY = lerp(p.squashY, 1, 1 - Math.exp(-8 * dt));
       if (p.flipFlash > 0) p.flipFlash = Math.max(0, p.flipFlash - dt);
 
       p.cable[0].x = p.x + p.w / 2 - 5;
@@ -1104,7 +1130,7 @@
 
       const { visibleH } = this.renderer.getViewport();
       const targetCam = -visibleH * 0.78 + Math.sin(s.time * 0.45) * 14;
-      s.cameraY = lerp(s.cameraY, targetCam, dt * 2.5);
+      s.cameraY = lerp(s.cameraY, targetCam, 1 - Math.exp(-2.5 * dt));
     }
 
     _stepPlaying(dt) {
@@ -1126,33 +1152,66 @@
       const lookAhead = s.player.vy < -180 ? -95 : -45;
       const targetCam = s.player.y - visibleH * 0.56 + lookAhead;
       const rate = targetCam < s.cameraY ? 8.5 : 4.2;
-      s.cameraY = lerp(s.cameraY, targetCam, clamp(dt * rate, 0, 1));
+      s.cameraY = lerp(s.cameraY, targetCam, 1 - Math.exp(-rate * dt));
 
       this._ensureGenerated();
       this._pruneBelow();
       this._notifyHud();
     }
 
-    _loop(now) {
+    /**
+     * Advances simulation state using a clamped delta time (seconds).
+     * Active gameplay runs through a fixed-timestep accumulator for smooth,
+     * deterministic physics across 60Hz, 120Hz, and 144Hz+ displays.
+     */
+    update(deltaTime) {
       const s = this.state;
-      if (!s.lastFrame) s.lastFrame = now;
-      const rawDt = Math.min((now - s.lastFrame) / 1000, W_CFG.MAX_FRAME_DT);
-      s.lastFrame = now;
+      const dt = clamp(deltaTime, 0, W_CFG.MAX_FRAME_DT);
+      this.lastDelta = dt;
 
       if (s.mode === 'title') {
-        this._stepTitleDemo(rawDt);
+        this._stepTitleDemo(dt);
       } else if (s.mode === 'playing') {
-        s.accumulator += rawDt;
-        while (s.accumulator >= W_CFG.FIXED_DT) {
+        s.accumulator += dt;
+        const maxSteps = W_CFG.MAX_SUBSTEPS || 5;
+        let steps = 0;
+        while (s.accumulator >= W_CFG.FIXED_DT && steps < maxSteps) {
           this._stepPlaying(W_CFG.FIXED_DT);
           s.accumulator -= W_CFG.FIXED_DT;
+          steps++;
+        }
+        // Discard excessive backlog so slow tabs never spiral
+        if (steps >= maxSteps && s.accumulator > W_CFG.FIXED_DT) {
+          s.accumulator = 0;
         }
       } else if (s.mode === 'gameover') {
-        this._stepEffects(rawDt);
+        this._stepEffects(dt);
       }
+    }
 
-      this.renderer.render(s);
-      this.rafId = requestAnimationFrame(this._tick);
+    /**
+     * Draws the current simulation snapshot without mutating game logic.
+     */
+    render() {
+      this.renderer.render(this.state);
+    }
+
+    _loop(now) {
+      this.rafId = null;
+      if (!this.running) return;
+
+      const s = this.state;
+      if (!s.lastFrame) s.lastFrame = now;
+      const rawDt = Math.max(0, (now - s.lastFrame) / 1000);
+      s.lastFrame = now;
+
+      this.update(rawDt);
+      this.render();
+      this.frameCount++;
+
+      if (this.running) {
+        this.rafId = requestAnimationFrame(this._tick);
+      }
     }
   }
 

@@ -53,12 +53,22 @@
 
     resize() {
       const rect = this.shell && this.shell.getBoundingClientRect ? this.shell.getBoundingClientRect() : null;
-      this.viewW = Math.max(1, Math.round((rect && rect.width) || window.innerWidth));
-      this.viewH = Math.max(1, Math.round((rect && rect.height) || window.innerHeight));
-      this.dpr = Math.min(window.devicePixelRatio || 1, CV_CFG.MAX_DPR);
+      const nextW = Math.max(1, Math.round((rect && rect.width) || window.innerWidth));
+      const nextH = Math.max(1, Math.round((rect && rect.height) || window.innerHeight));
+      const nextDpr = Math.min(window.devicePixelRatio || 1, CV_CFG.MAX_DPR);
 
-      this.canvas.width = Math.round(this.viewW * this.dpr);
-      this.canvas.height = Math.round(this.viewH * this.dpr);
+      const pixelW = Math.round(nextW * nextDpr);
+      const pixelH = Math.round(nextH * nextDpr);
+
+      this.viewW = nextW;
+      this.viewH = nextH;
+      this.dpr = nextDpr;
+
+      // Only reallocate the backing canvas buffer when dimensions actually change
+      if (this.canvas.width !== pixelW || this.canvas.height !== pixelH) {
+        this.canvas.width = pixelW;
+        this.canvas.height = pixelH;
+      }
       this.canvas.style.width = `${this.viewW}px`;
       this.canvas.style.height = `${this.viewH}px`;
       this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
@@ -86,6 +96,12 @@
     }
 
     render(state) {
+      // Keep crisp scaling if the window moves between 1x and HiDPI monitors
+      const currentDpr = Math.min(window.devicePixelRatio || 1, CV_CFG.MAX_DPR);
+      if (currentDpr !== this.dpr) {
+        this.resize();
+      }
+
       const ctx = this.ctx;
       const zone = this._getBlendedZone(state.altitude);
       this._drawBackground(zone, state);
