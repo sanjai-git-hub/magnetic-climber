@@ -42,6 +42,8 @@
 
     magnet: {
       PULL_ACCEL: 2300,
+      ACTIVE_ATTRACT_MULT: 1.42,
+      ACTIVE_ATTRACT_RANGE_MULT: 1.45,
       FIELD_PAD: 104,
       BOOSTER_FIELD_PAD: 120,
       REPULSE_SPEED: 665,
@@ -83,11 +85,12 @@
       UP: ['ArrowUp', 'KeyW'],
       DOWN: ['ArrowDown', 'KeyS'],
       JUMP: ['Space'],
-      FLIP: ['ShiftLeft', 'ShiftRight', 'KeyE', 'KeyJ', 'KeyZ', 'KeyF'],
+      ATTRACT: ['KeyE'],
+      FLIP: ['ShiftLeft', 'ShiftRight', 'KeyJ', 'KeyZ', 'KeyF'],
       PAUSE: ['KeyP', 'Escape'],
       RESTART: ['KeyR'],
       MUTE: ['KeyM'],
-      PREVENT_DEFAULT: ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'],
+      PREVENT_DEFAULT: ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space', 'PageUp', 'PageDown', 'Home', 'End'],
     },
 
     colors: {

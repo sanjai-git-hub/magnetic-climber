@@ -5,7 +5,9 @@
 
   /**
    * Unified keyboard, pointer, and touch input controller.
-   * Translates raw DOM events into buffered game input state and action callbacks.
+   * Tracks distinct key press (edge), hold (continuous), and release (edge)
+   * states, handles multi-key overlap safely, and prevents browser scrolling
+   * on navigation/game keys.
    */
   class InputController {
     constructor(config, canvas, touchButtons, callbacks) {
@@ -15,16 +17,35 @@
       this.touchButtons = touchButtons || {};
       this.cb = callbacks || {};
 
+      // Raw key tracking sets
+      this.heldKeys = new Set();
+      this.justPressedKeys = new Set();
+      this.justReleasedKeys = new Set();
+
+      // Touch virtual flags (combined with keyboard in _syncDerivedState)
+      this._touch = {
+        left: false,
+        right: false,
+        jump: false,
+        attract: false,
+      };
+
+      // Action-level edge tracking
+      this.actionPressed = new Set();
+      this.actionReleased = new Set();
+
       this.state = {
         left: false,
         right: false,
         up: false,
         down: false,
         jumpHeld: false,
+        attractHeld: false,
         jumpBuffer: 0,
         flipBuffer: 0,
         usedMove: false,
         usedJump: false,
+        usedAttract: false,
         usedFlip: false,
       };
 
@@ -36,25 +57,57 @@
 
     attach() {
       window.addEventListener('keydown', this._onKeyDown, { passive: false });
-      window.addEventListener('keyup', this._onKeyUp);
+      window.addEventListener('keyup', this._onKeyUp, { passive: false });
       window.addEventListener('blur', this._onBlur);
       if (this.canvas) {
         this.canvas.addEventListener('pointerdown', this._onCanvasPointerDown);
       }
 
-      this._bindTouch(this.touchButtons.left, () => { this.state.left = true; }, () => { this.state.left = false; });
-      this._bindTouch(this.touchButtons.right, () => { this.state.right = true; }, () => { this.state.right = false; });
+      this._bindTouch(
+        this.touchButtons.left,
+        () => {
+          this._touch.left = true;
+          this.actionPressed.add('LEFT');
+          this._syncDerivedState();
+        },
+        () => {
+          this._touch.left = false;
+          this.actionReleased.add('LEFT');
+          this._syncDerivedState();
+        }
+      );
+
+      this._bindTouch(
+        this.touchButtons.right,
+        () => {
+          this._touch.right = true;
+          this.actionPressed.add('RIGHT');
+          this._syncDerivedState();
+        },
+        () => {
+          this._touch.right = false;
+          this.actionReleased.add('RIGHT');
+          this._syncDerivedState();
+        }
+      );
+
       this._bindTouch(
         this.touchButtons.jump,
         () => {
+          this._touch.jump = true;
+          this.actionPressed.add('JUMP');
           this.state.jumpBuffer = this.playerCfg.JUMP_BUFFER;
-          this.state.jumpHeld = true;
+          this._syncDerivedState();
         },
         () => {
-          this.state.jumpHeld = false;
+          this._touch.jump = false;
+          this.actionReleased.add('JUMP');
+          this._syncDerivedState();
         }
       );
+
       this._bindTouch(this.touchButtons.flip, () => {
+        this.actionPressed.add('FLIP');
         this.state.flipBuffer = this.playerCfg.FLIP_BUFFER;
       });
     }
@@ -68,94 +121,225 @@
       }
     }
 
+    // -------------------------------------------------------------------------
+    // Public Query API (Press / Hold / Release)
+    // -------------------------------------------------------------------------
+    isKeyDown(code) {
+      return this.heldKeys.has(code);
+    }
+
+    wasKeyPressed(code) {
+      return this.justPressedKeys.has(code);
+    }
+
+    wasKeyReleased(code) {
+      return this.justReleasedKeys.has(code);
+    }
+
+    isActionHeld(action) {
+      switch (action) {
+        case 'LEFT': return this.state.left;
+        case 'RIGHT': return this.state.right;
+        case 'UP': return this.state.up;
+        case 'DOWN': return this.state.down;
+        case 'JUMP': return this.state.jumpHeld;
+        case 'ATTRACT': return this.state.attractHeld;
+        default: return false;
+      }
+    }
+
+    wasActionPressed(action) {
+      return this.actionPressed.has(action);
+    }
+
+    wasActionReleased(action) {
+      return this.actionReleased.has(action);
+    }
+
+    /**
+     * Clears single-frame press and release edge flags.
+     * Should be called at the end of each simulation update tick.
+     */
+    endFrame() {
+      this.justPressedKeys.clear();
+      this.justReleasedKeys.clear();
+      this.actionPressed.clear();
+      this.actionReleased.clear();
+    }
+
     resetProgressFlags() {
       this.state.usedMove = false;
       this.state.usedJump = false;
+      this.state.usedAttract = false;
       this.state.usedFlip = false;
       this.state.jumpBuffer = 0;
       this.state.flipBuffer = 0;
     }
 
     clearHeld() {
-      this.state.left = false;
-      this.state.right = false;
-      this.state.up = false;
-      this.state.down = false;
-      this.state.jumpHeld = false;
+      for (const code of this.heldKeys) {
+        this.justReleasedKeys.add(code);
+      }
+      this.heldKeys.clear();
+      this._touch.left = false;
+      this._touch.right = false;
+      this._touch.jump = false;
+      this._touch.attract = false;
+      this._syncDerivedState();
+    }
+
+    getDebugSnapshot() {
+      return {
+        heldKeys: [...this.heldKeys],
+        pressedThisFrame: [...this.justPressedKeys],
+        releasedThisFrame: [...this.justReleasedKeys],
+        actions: {
+          left: this.state.left,
+          right: this.state.right,
+          up: this.state.up,
+          down: this.state.down,
+          jumpHeld: this.state.jumpHeld,
+          attractHeld: this.state.attractHeld,
+        },
+      };
+    }
+
+    // -------------------------------------------------------------------------
+    // Internal Helpers
+    // -------------------------------------------------------------------------
+    _hasAnyKey(codes) {
+      if (!codes) return false;
+      for (let i = 0; i < codes.length; i++) {
+        if (this.heldKeys.has(codes[i])) return true;
+      }
+      return false;
+    }
+
+    _syncDerivedState() {
+      this.state.left = this._touch.left || this._hasAnyKey(this.cfg.LEFT);
+      this.state.right = this._touch.right || this._hasAnyKey(this.cfg.RIGHT);
+      this.state.up = this._hasAnyKey(this.cfg.UP);
+      this.state.down = this._hasAnyKey(this.cfg.DOWN);
+      this.state.jumpHeld = this._touch.jump || this._hasAnyKey(this.cfg.JUMP) || this._hasAnyKey(this.cfg.UP);
+      this.state.attractHeld = this._touch.attract || this._hasAnyKey(this.cfg.ATTRACT);
+    }
+
+    _isTypingTarget(target) {
+      if (!target || !target.tagName) return false;
+      const tag = target.tagName.toUpperCase();
+      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(target.isContentEditable);
+    }
+
+    _preventScrollIfNeeded(e) {
+      if (this.cfg.PREVENT_DEFAULT.includes(e.code) && !this._isTypingTarget(e.target)) {
+        e.preventDefault();
+      }
     }
 
     _handleCanvasPointerDown(e) {
       if (e.button !== 0) return;
       if (this.cb.onUnlockAudio) this.cb.onUnlockAudio();
       if (this.cb.getMode && this.cb.getMode() === 'playing') {
+        this.actionPressed.add('FLIP');
         this.state.flipBuffer = this.playerCfg.FLIP_BUFFER;
       }
     }
 
     _handleKeyDown(e) {
       const code = e.code;
-      if (this.cfg.PREVENT_DEFAULT.includes(code)) {
-        e.preventDefault();
-      }
+      this._preventScrollIfNeeded(e);
+      if (this._isTypingTarget(e.target)) return;
+
       if (this.cb.onUnlockAudio) this.cb.onUnlockAudio();
+
+      const isFreshPress = !e.repeat && !this.heldKeys.has(code);
+      this.heldKeys.add(code);
+      if (isFreshPress) {
+        this.justPressedKeys.add(code);
+      }
 
       const mode = this.cb.getMode ? this.cb.getMode() : 'title';
 
-      if (mode === 'title' && (code === 'Space' || code === 'Enter')) {
+      if (isFreshPress && mode === 'title' && (code === 'Space' || code === 'Enter')) {
         if (this.cb.onStart) this.cb.onStart();
+        this._syncDerivedState();
         return;
       }
-      if (mode === 'gameover' && (code === 'Space' || code === 'Enter' || this.cfg.RESTART.includes(code))) {
+      if (isFreshPress && mode === 'gameover' && (code === 'Space' || code === 'Enter' || this.cfg.RESTART.includes(code))) {
         if (this.cb.onStart) this.cb.onStart();
+        this._syncDerivedState();
         return;
       }
-      if (this.cfg.MUTE.includes(code)) {
+      if (isFreshPress && this.cfg.MUTE.includes(code)) {
         if (this.cb.onToggleMute) this.cb.onToggleMute();
+        this._syncDerivedState();
         return;
       }
-      if (this.cfg.PAUSE.includes(code)) {
+      if (isFreshPress && this.cfg.PAUSE.includes(code)) {
         if ((mode === 'playing' || mode === 'paused') && this.cb.onTogglePause) {
           this.cb.onTogglePause();
         }
+        this._syncDerivedState();
         return;
       }
-      if (this.cfg.RESTART.includes(code) && (mode === 'playing' || mode === 'paused')) {
+      if (isFreshPress && this.cfg.RESTART.includes(code) && (mode === 'playing' || mode === 'paused')) {
         if (this.cb.onStart) this.cb.onStart();
+        this._syncDerivedState();
         return;
       }
 
-      if (mode !== 'playing') return;
+      this._syncDerivedState();
 
-      if (this.cfg.LEFT.includes(code)) this.state.left = true;
-      if (this.cfg.RIGHT.includes(code)) this.state.right = true;
-      if (this.cfg.DOWN.includes(code)) this.state.down = true;
+      if (mode !== 'playing' || !isFreshPress) return;
 
+      if (this.cfg.LEFT.includes(code)) this.actionPressed.add('LEFT');
+      if (this.cfg.RIGHT.includes(code)) this.actionPressed.add('RIGHT');
       if (this.cfg.UP.includes(code)) {
-        if (!e.repeat) {
-          this.state.jumpBuffer = this.playerCfg.JUMP_BUFFER;
-          this.state.jumpHeld = true;
-        }
-        this.state.up = true;
-      }
-      if (this.cfg.JUMP.includes(code) && !e.repeat) {
+        this.actionPressed.add('UP');
+        this.actionPressed.add('JUMP');
         this.state.jumpBuffer = this.playerCfg.JUMP_BUFFER;
-        this.state.jumpHeld = true;
       }
-      if (this.cfg.FLIP.includes(code) && !e.repeat) {
+      if (this.cfg.DOWN.includes(code)) this.actionPressed.add('DOWN');
+      if (this.cfg.JUMP.includes(code)) {
+        this.actionPressed.add('JUMP');
+        this.state.jumpBuffer = this.playerCfg.JUMP_BUFFER;
+      }
+      if (this.cfg.ATTRACT.includes(code)) {
+        this.actionPressed.add('ATTRACT');
+        this.state.usedAttract = true;
+      }
+      if (this.cfg.FLIP.includes(code)) {
+        this.actionPressed.add('FLIP');
         this.state.flipBuffer = this.playerCfg.FLIP_BUFFER;
       }
     }
 
     _handleKeyUp(e) {
       const code = e.code;
-      if (this.cfg.LEFT.includes(code)) this.state.left = false;
-      if (this.cfg.RIGHT.includes(code)) this.state.right = false;
-      if (this.cfg.DOWN.includes(code)) this.state.down = false;
-      if (this.cfg.UP.includes(code)) {
-        this.state.up = false;
-        this.state.jumpHeld = false;
+      this._preventScrollIfNeeded(e);
+
+      const wasHeld = this.heldKeys.delete(code);
+      if (wasHeld) {
+        this.justReleasedKeys.add(code);
       }
-      if (this.cfg.JUMP.includes(code)) this.state.jumpHeld = false;
+
+      const prev = {
+        left: this.state.left,
+        right: this.state.right,
+        up: this.state.up,
+        down: this.state.down,
+        jumpHeld: this.state.jumpHeld,
+        attractHeld: this.state.attractHeld,
+      };
+
+      this._syncDerivedState();
+
+      if (prev.left && !this.state.left) this.actionReleased.add('LEFT');
+      if (prev.right && !this.state.right) this.actionReleased.add('RIGHT');
+      if (prev.up && !this.state.up) this.actionReleased.add('UP');
+      if (prev.down && !this.state.down) this.actionReleased.add('DOWN');
+      if (prev.jumpHeld && !this.state.jumpHeld) this.actionReleased.add('JUMP');
+      if (prev.attractHeld && !this.state.attractHeld) this.actionReleased.add('ATTRACT');
     }
 
     _bindTouch(el, onDown, onUp) {
