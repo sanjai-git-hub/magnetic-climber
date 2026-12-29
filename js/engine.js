@@ -646,7 +646,9 @@
           const dx = pcx - cp.x;
           const dy = pcy - cp.y;
           const dist = Math.hypot(dx, dy);
-          if (dist > plate.fieldPad) continue;
+          const activeAttract = inp.attractHeld;
+          const fieldPad = plate.fieldPad * (activeAttract ? M_CFG.ACTIVE_ATTRACT_RANGE_MULT : 1);
+          if (dist > fieldPad) continue;
 
           if (dist < bestDist) {
             bestDist = dist;
@@ -655,8 +657,9 @@
           }
 
           if (pol !== p.polarity && p.clingGrace <= 0) {
-            const pullFactor = 1 - dist / plate.fieldPad;
-            const force = M_CFG.PULL_ACCEL * (0.45 + 0.75 * pullFactor);
+            const pullFactor = 1 - dist / fieldPad;
+            const attractMult = activeAttract ? M_CFG.ACTIVE_ATTRACT_MULT : 1;
+            const force = M_CFG.PULL_ACCEL * attractMult * (0.45 + 0.75 * pullFactor);
             const nx = dist > 0.001 ? -dx / dist : 0;
             const ny = dist > 0.001 ? -dy / dist : 0;
             p.vx += nx * force * dt;
@@ -1207,6 +1210,7 @@
 
       this.update(rawDt);
       this.render();
+      this.input.endFrame();
       this.frameCount++;
 
       if (this.running) {

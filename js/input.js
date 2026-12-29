@@ -158,7 +158,7 @@
 
     /**
      * Clears single-frame press and release edge flags.
-     * Should be called at the end of each simulation update tick.
+     * Should be called at the end of each rendered frame.
      */
     endFrame() {
       this.justPressedKeys.clear();
@@ -177,6 +177,14 @@
     }
 
     clearHeld() {
+      const prev = {
+        left: this.state.left,
+        right: this.state.right,
+        up: this.state.up,
+        down: this.state.down,
+        jumpHeld: this.state.jumpHeld,
+        attractHeld: this.state.attractHeld,
+      };
       for (const code of this.heldKeys) {
         this.justReleasedKeys.add(code);
       }
@@ -186,6 +194,7 @@
       this._touch.jump = false;
       this._touch.attract = false;
       this._syncDerivedState();
+      this._recordActionReleases(prev);
     }
 
     getDebugSnapshot() {
@@ -334,6 +343,10 @@
 
       this._syncDerivedState();
 
+      this._recordActionReleases(prev);
+    }
+
+    _recordActionReleases(prev) {
       if (prev.left && !this.state.left) this.actionReleased.add('LEFT');
       if (prev.right && !this.state.right) this.actionReleased.add('RIGHT');
       if (prev.up && !this.state.up) this.actionReleased.add('UP');

@@ -97,7 +97,7 @@
     addCell(state, 102, -300);
 
     addPlate(state, { x: 300, y: -325, w: 140, h: 20, kind: 'neutral' });
-    addSign(state, 235, -365, 'SHIFT / E', 'FLIP → LAUNCH!', COLORS.NLight);
+    addSign(state, 235, -365, 'SHIFT / J', 'FLIP → LAUNCH!', COLORS.NLight);
 
     addPlate(state, { x: W - 66, y: -555, w: 26, h: 180, kind: 'magnet', polarity: 'N' });
     addCell(state, W - 102, -455);
