@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Magnetic Climber</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%230b0f18'/><text x='50%25' y='56%25' dominant-baseline='middle' text-anchor='middle' font-family='sans-serif' font-weight='bold' font-size='18' fill='%232bd4ff'>M</text></svg>" />
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
@@ -20,6 +21,14 @@
         <div class="stat-pill">
           <span class="stat-label">SCORE</span>
           <span id="hud-score" class="stat-value">0</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">TIME</span>
+          <span id="hud-timer" class="stat-value">0:00</span>
+        </div>
+        <div id="hud-attempts-pill" class="stat-pill hidden">
+          <span class="stat-label">TRIES</span>
+          <span id="hud-attempts" class="stat-value">1</span>
         </div>
         <div id="hud-combo" class="combo-pill hidden">x1</div>
       </div>
@@ -88,7 +97,10 @@
           </div>
         </div>
 
-        <button id="btn-play" class="btn-primary" type="button">CLIMB</button>
+        <div class="btn-stack">
+          <button id="btn-play" class="btn-primary" type="button">ENDLESS CLIMB</button>
+          <button id="btn-campaign" class="btn-secondary" type="button">CAMPAIGN (2 LEVELS)</button>
+        </div>
 
         <div class="title-best-row">
           <span>Best Altitude: <strong id="title-best-alt">0m</strong></span>
@@ -154,6 +166,40 @@
         </div>
         <div class="controls-mini compact">
           <span>Press <kbd>Space</kbd> or <kbd>R</kbd> to climb again</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Level Complete Overlay -->
+    <section id="overlay-levelcomplete" class="overlay hidden">
+      <div class="overlay-card compact-card">
+        <div class="record-badge">SECTOR CLEAR</div>
+        <h2 id="lc-title" class="overlay-title-sm">LEVEL 1 COMPLETE</h2>
+        <p id="lc-sub" class="overlay-sub">Magnetic core stabilized. Proceed to the next sector.</p>
+
+        <div class="stats-grid">
+          <div class="stats-box">
+            <span class="stats-box-label">SCORE</span>
+            <span id="lc-score" class="stats-box-value accent-gold">0</span>
+          </div>
+          <div class="stats-box">
+            <span class="stats-box-label">TIME</span>
+            <span id="lc-time" class="stats-box-value accent-cyan">0:00</span>
+          </div>
+          <div class="stats-box">
+            <span class="stats-box-label">ATTEMPTS</span>
+            <span id="lc-attempts" class="stats-box-value">1</span>
+          </div>
+          <div class="stats-box">
+            <span class="stats-box-label">BEST SCORE</span>
+            <span id="lc-best" class="stats-box-value accent-gold">0</span>
+          </div>
+        </div>
+
+        <div class="btn-stack">
+          <button id="btn-next-level" class="btn-primary" type="button">NEXT LEVEL</button>
+          <button id="btn-replay-level" class="btn-secondary" type="button">REPLAY LEVEL</button>
+          <button id="btn-menu-complete" class="btn-secondary" type="button">TITLE</button>
         </div>
       </div>
     </section>

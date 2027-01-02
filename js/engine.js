@@ -50,6 +50,15 @@
     _createEmptyState() {
       return {
         mode: 'title',
+        gameMode: 'endless',
+        campaignLevel: 1,
+        elapsedTime: 0,
+        attempts: 1,
+        goal: null,
+        staticObstacles: [],
+        movingHazards: [],
+        spawnX: W_CFG.SHAFT_WIDTH / 2 - P_CFG.W / 2 - 70,
+        spawnY: -P_CFG.H,
         time: 0,
         accumulator: 0,
         lastFrame: 0,
@@ -169,6 +178,10 @@
       const vp = this.renderer.getViewport();
       return {
         mode: s.mode,
+        gameMode: s.gameMode,
+        campaignLevel: s.campaignLevel,
+        elapsedTime: Number(s.elapsedTime.toFixed(2)),
+        attempts: s.attempts,
         running: this.running,
         frameCount: this.frameCount,
         lastDelta: Number(this.lastDelta.toFixed(4)),
@@ -179,6 +192,7 @@
         x: Math.round(s.player ? s.player.x : 0),
         y: Math.round(s.player ? s.player.y : 0),
         plateCount: s.plates.length,
+        hazardCount: s.movingHazards.length + s.staticObstacles.length,
         canvasSize: {
           width: vp.canvasW,
           height: vp.canvasH,
@@ -189,27 +203,67 @@
       };
     }
 
-    resetWorld(forMode = 'playing') {
+    resetWorld(forMode = 'playing', opts = {}) {
+      const prevGameMode = this.state ? this.state.gameMode : 'endless';
+      const prevLevel = this.state ? this.state.campaignLevel : 1;
+      const prevAttempts = this.state ? this.state.attempts : 1;
+
       const s = this._createEmptyState();
       s.mode = forMode;
+      s.gameMode = opts.gameMode || prevGameMode || 'endless';
+      s.campaignLevel = opts.campaignLevel || prevLevel || 1;
+      s.attempts = opts.keepAttempts ? prevAttempts : (opts.attempts || 1);
       this.state = s;
 
-      world.buildStarterBay(s);
-      s.startY = -P_CFG.H;
-      s.highestY = s.startY;
-      s.player = this._createPlayer(W_CFG.SHAFT_WIDTH / 2 - P_CFG.W / 2 - 70, -P_CFG.H);
-      s.cameraY = forMode === 'title' ? -520 : -340;
+      if (s.gameMode === 'campaign' && forMode !== 'title') {
+        world.buildCampaignLevel(s, s.campaignLevel);
+        s.startY = s.spawnY;
+        s.highestY = s.startY;
+        s.player = this._createPlayer(s.spawnX, s.spawnY);
+        s.cameraY = s.spawnY - 340;
+      } else {
+        world.buildStarterBay(s);
+        s.startY = -P_CFG.H;
+        s.highestY = s.startY;
+        s.player = this._createPlayer(W_CFG.SHAFT_WIDTH / 2 - P_CFG.W / 2 - 70, -P_CFG.H);
+        s.cameraY = forMode === 'title' ? -520 : -340;
+      }
 
       this.input.resetProgressFlags();
       this._initAmbientMotes();
-      this._ensureGenerated();
+      if (s.gameMode === 'endless') {
+        this._ensureGenerated();
+      }
       this._notifyHud(true);
       this._notifyOverlays();
     }
 
     startGame() {
       this.sfx.unlock();
-      this.resetWorld('playing');
+      if (this.state.gameMode === 'campaign') {
+        this.resetWorld('playing', { gameMode: 'campaign', campaignLevel: this.state.campaignLevel, attempts: 1 });
+      } else {
+        this.resetWorld('playing', { gameMode: 'endless', attempts: 1 });
+      }
+      if (this.ui.onShowHintBar) this.ui.onShowHintBar(true);
+    }
+
+    startEndless() {
+      this.sfx.unlock();
+      this.resetWorld('playing', { gameMode: 'endless', attempts: 1 });
+      if (this.ui.onShowHintBar) this.ui.onShowHintBar(true);
+    }
+
+    startCampaign(levelNum = 1) {
+      this.sfx.unlock();
+      this.resetWorld('playing', { gameMode: 'campaign', campaignLevel: levelNum, attempts: 1 });
+      if (this.ui.onShowHintBar) this.ui.onShowHintBar(true);
+    }
+
+    nextCampaignLevel() {
+      this.sfx.unlock();
+      const next = this.state.campaignLevel === 1 ? 2 : 1;
+      this.resetWorld('playing', { gameMode: 'campaign', campaignLevel: next, attempts: 1 });
       if (this.ui.onShowHintBar) this.ui.onShowHintBar(true);
     }
 
@@ -1136,6 +1190,98 @@
       s.cameraY = lerp(s.cameraY, targetCam, 1 - Math.exp(-2.5 * dt));
     }
 
+    _stepCampaign(dt) {
+      const s = this.state;
+      const p = s.player;
+      if (!p) return;
+
+      // Update moving hazards (horizontal and vertical ping-pong)
+      for (const h of s.movingHazards) {
+        if (h.axis === 'x') {
+          h.x += h.speed * h.dir * dt;
+          if (h.x <= h.min) {
+            h.x = h.min;
+            h.dir = 1;
+          } else if (h.x + h.w >= h.max) {
+            h.x = h.max - h.w;
+            h.dir = -1;
+          }
+        } else {
+          h.y += h.speed * h.dir * dt;
+          if (h.y <= h.min) {
+            h.y = h.min;
+            h.dir = 1;
+          } else if (h.y + h.h >= h.max) {
+            h.y = h.max - h.h;
+            h.dir = -1;
+          }
+        }
+        h.phase += dt * 6;
+      }
+
+      const failAndReset = (reason) => {
+        s.attempts += 1;
+        this.sfx.gameOver();
+        this._addShake(10);
+        this._spawnSparks(p.x + p.w / 2, p.y + p.h / 2, '#ff4d5f', 18, 60, 280);
+        this._spawnFloatText(p.x + p.w / 2, p.y - 10, reason, '#ff96a1', 14);
+        // Reset player to level start while preserving elapsed time and attempts
+        p.x = s.spawnX;
+        p.y = s.spawnY;
+        p.vx = 0;
+        p.vy = 0;
+        p.polarity = 'N';
+        p.clungPlate = null;
+        p.clingSide = null;
+        p.grounded = false;
+        p.invulnTimer = 0.6;
+        for (const h of s.movingHazards) {
+          h.x = h.baseX;
+          h.y = h.baseY;
+          h.dir = 1;
+        }
+      };
+
+      // Check fall out of campaign arena
+      if (p.y > 190) {
+        failAndReset('FELL — RETRY');
+        return;
+      }
+
+      // Check static obstacle collisions
+      for (const obs of s.staticObstacles) {
+        if (rectsOverlap(p, obs)) {
+          failAndReset('OBSTACLE HIT');
+          return;
+        }
+      }
+
+      // Check moving hazard collisions
+      for (const h of s.movingHazards) {
+        if (rectsOverlap(p, h)) {
+          failAndReset('HAZARD HIT');
+          return;
+        }
+      }
+
+      // Check goal zone completion
+      if (s.goal && rectsOverlap(p, s.goal)) {
+        const timeBonus = Math.max(200, Math.round(1500 - s.elapsedTime * 15));
+        s.bonusScore += 1000 * s.campaignLevel + timeBonus;
+        s.score = s.bonusScore;
+        if (s.score > this.save.bestScore) {
+          this.save.bestScore = s.score;
+          persistSave(S_CFG.KEY, this.save);
+        }
+        s.mode = 'levelcomplete';
+        this.sfx.surge();
+        this._spawnRing(s.goal.x + s.goal.w / 2, s.goal.y + s.goal.h / 2, '#52f7b8', 14, 130, 0.5, 5);
+        this._spawnSparks(s.goal.x + s.goal.w / 2, s.goal.y + s.goal.h / 2, '#52f7b8', 28, 80, 340);
+        this._notifyHud(true);
+        this._notifyOverlays();
+      }
+    }
+
     _stepPlaying(dt) {
       const s = this.state;
       if (s.hitstop > 0) {
@@ -1144,11 +1290,18 @@
       }
 
       s.time += dt;
+      s.elapsedTime += dt;
       this._stepPlates(dt);
       this._stepPlayer(dt);
       this._stepCollectibles(dt);
-      this._stepHazards(dt);
-      this._stepTide(dt);
+
+      if (s.gameMode === 'campaign') {
+        this._stepCampaign(dt);
+      } else {
+        this._stepHazards(dt);
+        this._stepTide(dt);
+      }
+
       this._stepEffects(dt);
 
       const { visibleH } = this.renderer.getViewport();
@@ -1157,8 +1310,10 @@
       const rate = targetCam < s.cameraY ? 8.5 : 4.2;
       s.cameraY = lerp(s.cameraY, targetCam, 1 - Math.exp(-rate * dt));
 
-      this._ensureGenerated();
-      this._pruneBelow();
+      if (s.gameMode === 'endless') {
+        this._ensureGenerated();
+        this._pruneBelow();
+      }
       this._notifyHud();
     }
 

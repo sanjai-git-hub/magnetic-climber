@@ -95,6 +95,98 @@
       };
     }
 
+    _drawCampaignEntities(state) {
+      if (state.gameMode !== 'campaign') return;
+      const ctx = this.ctx;
+
+      // Static obstacles (industrial hazard barriers)
+      if (state.staticObstacles) {
+        for (const obs of state.staticObstacles) {
+          ctx.save();
+          ctx.fillStyle = '#3d1520';
+          ctx.fillRect(obs.x, obs.y, obs.w, obs.h);
+          ctx.strokeStyle = '#ff4d5f';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(obs.x, obs.y, obs.w, obs.h);
+          // Diagonal hazard stripes
+          ctx.beginPath();
+          for (let sx = obs.x; sx < obs.x + obs.w; sx += 12) {
+            ctx.moveTo(sx, obs.y + obs.h);
+            ctx.lineTo(Math.min(sx + 8, obs.x + obs.w), obs.y);
+          }
+          ctx.strokeStyle = 'rgba(255, 77, 95, 0.55)';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      // Moving hazards (horizontal/vertical plasma drones with track guide)
+      if (state.movingHazards) {
+        for (const h of state.movingHazards) {
+          ctx.save();
+          // Guide track line
+          ctx.strokeStyle = 'rgba(255, 92, 92, 0.25)';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([5, 5]);
+          ctx.beginPath();
+          if (h.axis === 'x') {
+            ctx.moveTo(h.min, h.y + h.h / 2);
+            ctx.lineTo(h.max, h.y + h.h / 2);
+          } else {
+            ctx.moveTo(h.x + h.w / 2, h.min);
+            ctx.lineTo(h.x + h.w / 2, h.max);
+          }
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // Hazard body
+          const cx = h.x + h.w / 2;
+          const cy = h.y + h.h / 2;
+          const pulse = 0.75 + Math.sin(h.phase) * 0.25;
+          ctx.shadowColor = '#ff3b5c';
+          ctx.shadowBlur = 14 * pulse;
+          ctx.fillStyle = '#ff3b5c';
+          ctx.beginPath();
+          ctx.roundRect(h.x, h.y, h.w, h.h, 6);
+          ctx.fill();
+          ctx.shadowBlur = 0;
+
+          ctx.fillStyle = '#fff1f3';
+          ctx.beginPath();
+          ctx.arc(cx, cy, Math.min(h.w, h.h) * 0.24, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      // Goal destination zone
+      if (state.goal) {
+        const g = state.goal;
+        const cx = g.x + g.w / 2;
+        const cy = g.y + g.h / 2;
+        const pulse = 0.65 + Math.sin(state.time * 4.5) * 0.35;
+        ctx.save();
+        ctx.shadowColor = '#52f7b8';
+        ctx.shadowBlur = 20 * pulse;
+        ctx.fillStyle = 'rgba(82, 247, 184, 0.16)';
+        ctx.strokeStyle = '#52f7b8';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.roundRect(g.x, g.y, g.w, g.h, 10);
+        ctx.fill();
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+
+        ctx.fillStyle = '#b9ffe2';
+        ctx.font = 'bold 13px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(g.label || 'EXIT', cx, cy);
+        ctx.restore();
+      }
+    }
+
     render(state) {
       // Keep crisp scaling if the window moves between 1x and HiDPI monitors
       const currentDpr = Math.min(window.devicePixelRatio || 1, CV_CFG.MAX_DPR);
@@ -116,11 +208,14 @@
 
       this._drawShaftInterior(zone, state);
       this._drawPlates(state);
+      this._drawCampaignEntities(state);
       this._drawCollectibles(state);
       this._drawHazards(state);
       this._drawMagnetTether(state);
       this._drawPlayer(state);
-      this._drawTide(state);
+      if (state.gameMode !== 'campaign') {
+        this._drawTide(state);
+      }
       this._drawParticlesAndFX(state);
 
       ctx.restore();

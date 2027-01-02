@@ -1,81 +1,64 @@
 # G0048: Magnetic Climber
 
-**Magnetic Climber** is a challenging 2D sci-fi precision platformer built with HTML5 Canvas, CSS3, and Vanilla JavaScript. Master electromagnetic attraction to swing across plasma trenches, steer around industrial barriers, thread rotating hazards, and escape both facility sectors.
+**Magnetic Climber** is a 2D magnetic physics platformer built with HTML5 Canvas, CSS3, and Vanilla JavaScript. It includes both the original **Endless Vertical Climb** mode and a handcrafted **Two-Level Campaign**.
+
+## Game Modes
+
+- **Endless Climb (Original Mode)**
+  - Vertical polarity-flipping climb through 4 altitude zones (`FOUNDRY BAY`, `TURBINE SHAFT`, `SKY GANTRY`, `STRATOSPHERE`).
+  - Procedural climb patterns (`chimney`, `stagger`, `trampoline`, `ceiling`, `pulseGate`, `fragileSteps`, `shuttle`, `spire`, `arcGauntlet`).
+  - Rising demagnetizer tide, energy cells, surge cores, combos, and `localStorage` high-score persistence.
+- **Campaign (2 Levels)**
+  - **Level 1 — Magnetic Climbing**: Fixed starting position, two-step magnetic climbing layout with two glowing cyan magnetic surfaces, static obstacle barriers, and a goal exit zone.
+  - **Level 2 — Advanced Magnetic Challenge**: Dual magnetic target attraction, narrow precision platforms, horizontal and vertical moving plasma hazards, failure/reset with attempts tracking, and a final exit zone.
 
 ## Features
 
-- **Core Magnetic Attraction System**: Controlled electromagnetic pull force with smooth acceleration, directional air steering, range detection, inward flux waves, target-lock indicators, dual-target arbitration (`A`/`D` bias + `Q` cycling), latch slingshot impulses, and magnetic release jumps.
-- **2 Handcrafted Playable Levels**:
-  - **Level 1 — Magnetic Introduction**: Two-step progression teaching magnetic surface identification, attraction control, static barriers, and a mid-level checkpoint.
-  - **Level 2 — Magnetic Precision**: Unlocks after clearing Level 1; features dual simultaneous magnetic targets, two mid-level checkpoints, moving obstacles, rotating plasma blades, timed laser barriers with pre-descent warnings, and electrified moving platforms.
-- **Scoring, Checkpoints & Progression**: Mid-level checkpoint respawn on Retry (or full restart with `R`), 1–3 Star mastery ratings, zero-death bonuses, HUD sector progress bar & anchor counter, and `localStorage` persistence.
-- **Complete UI/UX & Accessibility**: Main Menu, Level Selection, How to Play, Settings (volume, mute, hold/toggle magnet mode, Screen Shake toggle, fullscreen), Credits, keyboard focus management, and `ESC` menu navigation.
-- **Procedural Graphics & Web Audio**: HiDPI-aware canvas rendering, articulated animated climber character, multi-layer parallax sci-fi facility backdrop with reactor conduits, pooled particles, and Web Audio API SFX + adaptive music.
+- Fixed-timestep `requestAnimationFrame` simulation with clamped delta time.
+- Smooth horizontal movement (acceleration, max speed, friction) and gravity/jumping (coyote time, jump buffer, variable jump height).
+- Magnetic attraction (`E` to hold and attract) and polarity flip repulsion (`Shift` / `J` / `Click`).
+- Full HUD with altitude, score, combo, elapsed timer, attempts counter (campaign), polarity badge, and zone/level indicator.
+- Title, Pause, Game Over, and Level Complete overlays with keyboard and button controls.
+- Procedural Web Audio API sound effects (no external audio files required).
+- Responsive HiDPI Canvas scaling and touch controls for mobile.
 
 ## Controls
 
-- `A` / `Left Arrow`: Move left & steer left during attraction
-- `D` / `Right Arrow`: Move right & steer right during attraction
-- `Space`: Jump / Magnetic release jump
-- `E`: Activate magnetic attraction (Hold by default; configurable to Toggle in Settings)
-- `Q`: Cycle between overlapping magnetic targets in range
-- `R`: Full restart of the current level
-- `ESC`: Pause / Resume (or navigate back in menus)
+- `A` / `Left Arrow`, `D` / `Right Arrow`: Move left / right
+- `Space` / `W` / `Up Arrow`: Jump
+- `E`: Hold to activate magnetic attraction
+- `Shift` / `J` / `Z` / `F` / `Click`: Flip polarity (`N` ↔ `S`)
+- `P` / `Esc`: Pause / Resume
+- `R`: Restart current run / level
+- `M`: Toggle sound
 
 ## Running Locally
 
-### Option 1: Direct Browser Launch
-Open `index.html` directly in any modern desktop browser (Chrome, Edge, Firefox).
-
-### Option 2: Local HTTP Server (Recommended)
-Using Node.js from the project directory:
+Open `index.html` directly in any modern browser, or serve the folder with a local HTTP server:
 
 ```bash
 npx --yes serve .
 ```
 
-Or run a quick built-in Node static server and visit `http://localhost:8080`.
-
-## Automated Tests
-
-Run the zero-dependency Node regression suite covering asset/DOM integrity, collision corner correction, dual-target cycling, storage sanitization, checkpoints, UI state transitions, and full playthrough bots for both levels:
-
-```bash
-npm test
-```
-
-Or directly:
-
-```bash
-node tests/run-tests.js
-```
-
 ## Project Structure
 
-```
-Magnetic-Climber/
+```text
+magnetic-climber-main/
 ├── index.html
-├── style.css
-├── package.json
 ├── README.md
-├── assets/
-│   ├── manifest.json
-│   └── sprites/emblem.svg
-├── tests/
-│   └── run-tests.js
+├── css/
+│   └── style.css
 └── js/
-    ├── storage.js
-    ├── audioManager.js
-    ├── inputManager.js
-    ├── collision.js
-    ├── particles.js
-    ├── hazards.js
-    ├── magneticSystem.js
-    ├── physics.js
-    ├── player.js
-    ├── levels.js
-    ├── scoreSystem.js
-    ├── ui.js
-    ├── game.js
-    └── main.js
+    ├── config.js     # Physics, magnetism, palette, zones, and control bindings
+    ├── utils.js      # Math, geometry, color, and localStorage helpers
+    ├── audio.js      # Procedural Web Audio API sound engine
+    ├── world.js      # Endless patterns and Campaign Levels 1 & 2
+    ├── input.js      # Unified keyboard, pointer, and touch input controller
+    ├── renderer.js   # HiDPI Canvas 2D renderer and viewport scaling
+    ├── engine.js     # Fixed-timestep game engine and campaign/endless state
+    └── main.js       # DOM wiring, HUD updates, and overlay management
 ```
+
+## GitHub Pages Deployment
+
+Push the project directory contents (`index.html`, `css/`, `js/`, `README.md`) to your GitHub repository and enable GitHub Pages on the root of your default branch.

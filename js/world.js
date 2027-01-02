@@ -81,6 +81,121 @@
     state.signs.push({ x, y, text, sub, color });
   }
 
+  function addStaticObstacle(state, x, y, w, h, label = '') {
+    state.staticObstacles.push({ x, y, w, h, label });
+  }
+
+  function addMovingHazard(state, opts) {
+    state.movingHazards.push({
+      x: opts.x,
+      y: opts.y,
+      w: opts.w || 28,
+      h: opts.h || 28,
+      baseX: opts.x,
+      baseY: opts.y,
+      axis: opts.axis || 'x',
+      min: opts.min,
+      max: opts.max,
+      speed: opts.speed || 120,
+      dir: opts.dir || 1,
+      phase: Math.random() * Math.PI * 2,
+    });
+  }
+
+  /**
+   * Two-level Campaign Mode builder.
+   * Level 1: Magnetic Climbing (two-step magnetic climb, static obstacles, clear goal)
+   * Level 2: Advanced Magnetic Challenge (dual magnetic targets, narrow platforms, moving hazards)
+   */
+  function buildCampaignLevel(state, levelNum) {
+    const W = W_CFG.SHAFT_WIDTH;
+    state.staticObstacles = [];
+    state.movingHazards = [];
+    state.goal = null;
+    state.spawnX = 110;
+    state.spawnY = -P_CFG_H();
+
+    function P_CFG_H() {
+      return MC.config.player.H;
+    }
+
+    if (levelNum === 1) {
+      // Starting platform
+      addPlate(state, { x: 40, y: 0, w: 220, h: 26, kind: 'neutral' });
+      addSign(state, 150, -68, 'LEVEL 1', 'MAGNETIC CLIMBING', COLORS.SLight);
+
+      // Step 1: First strategic magnetic surface (South pole - attracts player's North pole)
+      addPlate(state, { x: 355, y: -185, w: 28, h: 165, kind: 'magnet', polarity: 'S', fieldPad: 130 });
+      addSign(state, 285, -135, 'HOLD E', 'ATTRACT', COLORS.SLight);
+      addCell(state, 315, -110);
+      addCell(state, 315, -155);
+
+      // Elevated mid platform + static obstacle barrier
+      addPlate(state, { x: 140, y: -230, w: 170, h: 22, kind: 'neutral' });
+      addStaticObstacle(state, 285, -14, 150, 14, 'HAZARD');
+
+      // Step 2: Second strategic magnetic surface (vertical cyan surface higher up)
+      addPlate(state, { x: 52, y: -445, w: 28, h: 175, kind: 'magnet', polarity: 'S', fieldPad: 130 });
+      addSign(state, 175, -370, 'STEP 2', 'CLIMB UP', COLORS.SLight);
+      addCell(state, 118, -335);
+      addCell(state, 118, -390);
+
+      // Upper resting platform before final jump
+      addPlate(state, { x: 255, y: -455, w: 135, h: 22, kind: 'neutral' });
+      addStaticObstacle(state, 180, -244, 34, 14);
+
+      // Goal platform & destination beacon
+      addPlate(state, { x: 430, y: -510, w: 165, h: 24, kind: 'neutral' });
+      addSign(state, 512, -595, 'EXIT', 'LEVEL 1 CLEAR', '#52f7b8');
+      state.goal = { x: 472, y: -578, w: 80, h: 68, label: 'EXIT' };
+      addCell(state, 512, -535);
+
+      state.spawnX = 110;
+      state.spawnY = -P_CFG_H();
+      state.generatedTopY = -650;
+      state.lastAnchorX = 512;
+      return;
+    }
+
+    // Level 2: Advanced Magnetic Challenge
+    state.spawnX = 85;
+    state.spawnY = -P_CFG_H();
+
+    // Starting platform
+    addPlate(state, { x: 40, y: 0, w: 155, h: 26, kind: 'neutral' });
+    addSign(state, 130, -68, 'LEVEL 2', 'DUAL MAGNET CHALLENGE', COLORS.gold);
+
+    // Narrow platform section 1 with horizontal moving hazard
+    addPlate(state, { x: 270, y: -65, w: 95, h: 20, kind: 'neutral' });
+    addMovingHazard(state, { x: 240, y: -115, w: 30, h: 24, axis: 'x', min: 195, max: 430, speed: 125 });
+
+    // Dual Magnetic Target Pair 1 (left & right vertical magnets pull together toward center)
+    addPlate(state, { x: 52, y: -335, w: 28, h: 170, kind: 'magnet', polarity: 'S', fieldPad: 155 });
+    addPlate(state, { x: W - 80, y: -335, w: 28, h: 170, kind: 'magnet', polarity: 'S', fieldPad: 155 });
+    addSign(state, W / 2, -255, 'DUAL TARGET', 'HOLD E TO BALANCE', COLORS.SLight);
+    addCell(state, W / 2 - 45, -225);
+    addCell(state, W / 2 + 45, -225);
+
+    // Narrow center platform with vertical moving hazard nearby
+    addPlate(state, { x: W / 2 - 50, y: -335, w: 100, h: 20, kind: 'neutral' });
+    addMovingHazard(state, { x: 165, y: -380, w: 26, h: 26, axis: 'y', min: -505, max: -290, speed: 110 });
+    addMovingHazard(state, { x: W - 191, y: -475, w: 26, h: 26, axis: 'y', min: -505, max: -290, speed: 110, dir: -1 });
+
+    // Dual Magnetic Target Pair 2 (upper overhead pair leading to goal)
+    addPlate(state, { x: 135, y: -515, w: 105, h: 24, kind: 'magnet', polarity: 'S', fieldPad: 145 });
+    addPlate(state, { x: W - 240, y: -515, w: 105, h: 24, kind: 'magnet', polarity: 'S', fieldPad: 145 });
+    addMovingHazard(state, { x: W / 2 - 15, y: -565, w: 30, h: 22, axis: 'x', min: 150, max: W - 180, speed: 145 });
+    addCell(state, W / 2, -460);
+
+    // Final narrow goal platform (visible within one screen from upper section)
+    addPlate(state, { x: W / 2 - 75, y: -620, w: 150, h: 24, kind: 'neutral' });
+    addSign(state, W / 2, -708, 'VICTORY', 'FINAL EXIT', '#52f7b8');
+    state.goal = { x: W / 2 - 42, y: -688, w: 84, h: 68, label: 'EXIT' };
+
+    state.generatedTopY = -740;
+    state.lastAnchorX = W / 2;
+  }
+
   function buildStarterBay(state) {
     const W = W_CFG.SHAFT_WIDTH;
 
@@ -370,7 +485,10 @@
     addSurgeCore,
     addHazard,
     addSign,
+    addStaticObstacle,
+    addMovingHazard,
     buildStarterBay,
+    buildCampaignLevel,
     generateNextPattern,
   };
 })();

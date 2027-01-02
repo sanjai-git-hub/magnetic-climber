@@ -16,6 +16,9 @@
     hud: document.getElementById('hud'),
     altitude: document.getElementById('hud-altitude'),
     score: document.getElementById('hud-score'),
+    timer: document.getElementById('hud-timer'),
+    attemptsPill: document.getElementById('hud-attempts-pill'),
+    attempts: document.getElementById('hud-attempts'),
     combo: document.getElementById('hud-combo'),
     best: document.getElementById('hud-best'),
     polarityPill: document.getElementById('polarity-pill'),
@@ -29,9 +32,20 @@
     overlayTitle: document.getElementById('overlay-title'),
     overlayPause: document.getElementById('overlay-pause'),
     overlayGameover: document.getElementById('overlay-gameover'),
+    overlayLevelComplete: document.getElementById('overlay-levelcomplete'),
+    lcTitle: document.getElementById('lc-title'),
+    lcSub: document.getElementById('lc-sub'),
+    lcScore: document.getElementById('lc-score'),
+    lcTime: document.getElementById('lc-time'),
+    lcAttempts: document.getElementById('lc-attempts'),
+    lcBest: document.getElementById('lc-best'),
     titleBestAlt: document.getElementById('title-best-alt'),
     titleBestScore: document.getElementById('title-best-score'),
     btnPlay: document.getElementById('btn-play'),
+    btnCampaign: document.getElementById('btn-campaign'),
+    btnNextLevel: document.getElementById('btn-next-level'),
+    btnReplayLevel: document.getElementById('btn-replay-level'),
+    btnMenuComplete: document.getElementById('btn-menu-complete'),
     btnResume: document.getElementById('btn-resume'),
     btnRestartPause: document.getElementById('btn-restart-pause'),
     btnRetry: document.getElementById('btn-retry'),
@@ -79,6 +93,19 @@
       ui.score.textContent = state.score.toLocaleString();
       ui.best.innerHTML = `${Math.max(save.bestAlt, state.altitude)}<small>m</small>`;
 
+      if (ui.timer) {
+        const total = Math.max(0, Math.floor(state.elapsedTime || 0));
+        const mins = Math.floor(total / 60);
+        const secs = String(total % 60).padStart(2, '0');
+        ui.timer.textContent = `${mins}:${secs}`;
+      }
+
+      if (ui.attemptsPill && ui.attempts) {
+        const isCampaign = state.gameMode === 'campaign';
+        ui.attemptsPill.classList.toggle('hidden', !isCampaign);
+        ui.attempts.textContent = String(state.attempts || 1);
+      }
+
       if (state.combo > 1) {
         ui.combo.textContent = `x${state.combo}`;
         ui.combo.classList.remove('hidden');
@@ -95,7 +122,10 @@
         ui.touchFlip.textContent = isNorth ? 'N' : 'S';
       }
 
-      ui.zoneBadge.textContent = config.zones[state.zoneIndex].name;
+      ui.zoneBadge.textContent =
+        state.gameMode === 'campaign'
+          ? `CAMPAIGN LV ${state.campaignLevel}`
+          : config.zones[state.zoneIndex].name;
 
       if (force) {
         ui.iconSoundOn.classList.toggle('hidden', save.muted);
@@ -107,10 +137,31 @@
       ui.overlayTitle.classList.toggle('hidden', state.mode !== 'title');
       ui.overlayPause.classList.toggle('hidden', state.mode !== 'paused');
       ui.overlayGameover.classList.toggle('hidden', state.mode !== 'gameover');
+      if (ui.overlayLevelComplete) {
+        ui.overlayLevelComplete.classList.toggle('hidden', state.mode !== 'levelcomplete');
+      }
       ui.hud.classList.toggle('hidden', state.mode === 'title');
       ui.hintBar.classList.toggle('hidden', state.mode !== 'playing');
       ui.titleBestAlt.textContent = `${save.bestAlt}m`;
       ui.titleBestScore.textContent = save.bestScore.toLocaleString();
+
+      if (state.mode === 'levelcomplete' && ui.overlayLevelComplete) {
+        const total = Math.max(0, Math.floor(state.elapsedTime || 0));
+        const mins = Math.floor(total / 60);
+        const secs = String(total % 60).padStart(2, '0');
+        const isFinal = state.campaignLevel >= 2;
+        ui.lcTitle.textContent = isFinal ? 'CAMPAIGN COMPLETE!' : `LEVEL ${state.campaignLevel} COMPLETE`;
+        ui.lcSub.textContent = isFinal
+          ? 'Both magnetic sectors cleared! Ready to replay or climb endlessly.'
+          : 'Great climb! Ready for the dual-magnet hazard challenge?';
+        ui.lcScore.textContent = state.score.toLocaleString();
+        ui.lcTime.textContent = `${mins}:${secs}`;
+        ui.lcAttempts.textContent = String(state.attempts || 1);
+        ui.lcBest.textContent = save.bestScore.toLocaleString();
+        if (ui.btnNextLevel) {
+          ui.btnNextLevel.textContent = isFinal ? 'PLAY AGAIN' : 'NEXT LEVEL';
+        }
+      }
 
       if (state.mode === 'gameover') {
         ui.goAltitude.textContent = `${state.altitude}m`;
@@ -147,7 +198,19 @@
   engine = new GameEngine({ renderer, audio, input, uiCallbacks });
 
   // Bind UI buttons
-  ui.btnPlay.addEventListener('click', () => engine.startGame());
+  ui.btnPlay.addEventListener('click', () => engine.startEndless());
+  if (ui.btnCampaign) {
+    ui.btnCampaign.addEventListener('click', () => engine.startCampaign(1));
+  }
+  if (ui.btnNextLevel) {
+    ui.btnNextLevel.addEventListener('click', () => engine.nextCampaignLevel());
+  }
+  if (ui.btnReplayLevel) {
+    ui.btnReplayLevel.addEventListener('click', () => engine.startCampaign(engine.getPublicState().campaignLevel));
+  }
+  if (ui.btnMenuComplete) {
+    ui.btnMenuComplete.addEventListener('click', () => engine.resetWorld('title'));
+  }
   ui.btnRetry.addEventListener('click', () => engine.startGame());
   ui.btnRestartPause.addEventListener('click', () => engine.startGame());
   ui.btnResume.addEventListener('click', () => engine.togglePause());
